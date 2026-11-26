@@ -1,9 +1,11 @@
-import { PetProfile, SearchHit } from '../types/pet';
+import { PetProfile, SearchHit, SongRecord } from '../types/pet';
 import { SEED_PETS } from '../data/seedPets';
+import { SONG_CATALOG } from '../data/songCatalog';
 
 const DB_NAME = 'pawvault_local_db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_PETS = 'pets';
+const STORE_SONGS = 'songs';
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -12,6 +14,9 @@ function openDb(): Promise<IDBDatabase> {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE_PETS)) {
         db.createObjectStore(STORE_PETS, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(STORE_SONGS)) {
+        db.createObjectStore(STORE_SONGS, { keyPath: 'id' });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -29,7 +34,27 @@ export async function loadAllPets(): Promise<PetProfile[]> {
       req.onsuccess = () => resolve(req.result as PetProfile[]);
       req.onerror = () => reject(req.error);
     });
-    if (pets.length === 0) {
+    if (
+      pets.length === 0 ||
+      pets.some(
+        (p) =>
+          (p.id === 'pet-1' &&
+            (p.name === 'Barnaby' || p.name === 'Harley' || p.microchipId === '985-1120-4481-001')) ||
+          (p.id === 'pet-4' &&
+            (p.breed === 'Domestic Shorthair' ||
+              p.diet?.foodBrand === 'Adult Indoor Cat Wet & Dry')) ||
+          (p.id === 'pet-6' && p.name === 'Todd') ||
+          (p.id === 'pet-7' &&
+            (p.name === 'Wombat' || p.diet?.foodBrand === 'High-Calorie Kitten Wet & Kibble')) ||
+          (p.id === 'pet-1' && p.diet?.schedule === '07:00 AM & 06:00 PM') ||
+          (p.id === 'pet-8' &&
+            (!p.diet?.notes?.includes('Supernatural') ||
+              p.profileSong?.title === "Rowena's Spellbook" ||
+              !p.profileSong?.catalogId ||
+              p.profileSong?.audioUrl !== '/songs/carry-on-wayward-son.m4a' ||
+              p.diet?.allergies === 'Fireflies / spinach / avocado (avoid)'))
+      )
+    ) {
       await saveAllPets(SEED_PETS);
       return SEED_PETS;
     }
@@ -74,6 +99,49 @@ export async function saveAllPets(pets: PetProfile[]): Promise<void> {
     });
   } catch {
     localStorage.setItem(DB_NAME, JSON.stringify(pets));
+  }
+}
+
+export async function loadAllSongs(): Promise<SongRecord[]> {
+  const seedRecords: SongRecord[] = SONG_CATALOG.map((s) => ({
+    ...s,
+    createdAt: new Date().toISOString(),
+  }));
+  try {
+    const db = await openDb();
+    const songs = await new Promise<SongRecord[]>((resolve, reject) => {
+      const tx = db.transaction(STORE_SONGS, 'readonly');
+      const req = tx.objectStore(STORE_SONGS).getAll();
+      req.onsuccess = () => resolve(req.result as SongRecord[]);
+      req.onerror = () => reject(req.error);
+    });
+    const byId = new Map(songs.map((s) => [s.id, s]));
+    const toUpsert = seedRecords.filter((s) => {
+      const existing = byId.get(s.id);
+      return !existing || (s.audioUrl && existing.audioUrl !== s.audioUrl);
+    });
+    if (toUpsert.length > 0) {
+      await Promise.all(toUpsert.map((s) => saveSongRecord(s)));
+      for (const s of toUpsert) byId.set(s.id, s);
+      return Array.from(byId.values());
+    }
+    return songs;
+  } catch {
+    return seedRecords;
+  }
+}
+
+export async function saveSongRecord(song: SongRecord): Promise<void> {
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_SONGS, 'readwrite');
+      tx.objectStore(STORE_SONGS).put(song);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // Ignore in environments without IndexedDB
   }
 }
 

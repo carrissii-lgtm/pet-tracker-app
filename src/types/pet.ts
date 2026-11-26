@@ -60,7 +60,19 @@ export interface ProfileSong {
   mode: 'preset' | 'custom';
   title: string;
   presetId: 'sunny-walk' | 'gentle-purr' | 'playful-chase' | 'calm-lullaby';
+  catalogId?: string;
+  audioUrl?: string;
   audioDataUrl?: string;
+}
+
+export interface SongRecord {
+  id: string;
+  title: string;
+  artist: string;
+  presetId: ProfileSong['presetId'];
+  audioUrl?: string;
+  audioDataUrl?: string;
+  createdAt: string;
 }
 
 export interface PetProfile {

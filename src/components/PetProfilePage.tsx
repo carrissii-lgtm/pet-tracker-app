@@ -10,6 +10,7 @@ import {
   Pause,
   Play,
   Plus,
+  Search,
   Stethoscope,
   Trash2,
   Utensils,
@@ -21,12 +22,18 @@ import {
   MedicalEntry,
   PaperRecord,
   PetProfile,
-  ProfileSong,
   ReminderCategory,
+  SongRecord,
   SymptomEntry,
 } from '../types/pet';
 import { exportPetVetPdf } from '../utils/pdfExport';
-import { songPlayer } from '../utils/songPlayer';
+import {
+  fetchAudioAsDataUrl,
+  ItunesSongHit,
+  searchItunesSongs,
+  songPlayer,
+} from '../utils/songPlayer';
+import { loadAllSongs, saveSongRecord } from '../db/petDatabase';
 
 interface PetProfilePageProps {
   pet: PetProfile;
@@ -63,6 +70,11 @@ export const PetProfilePage: React.FC<PetProfilePageProps> = ({
 }) => {
   const [tab, setTab] = useState<'overview' | 'medical' | 'tracking' | 'records'>(initialSection);
   const [playingSong, setPlayingSong] = useState(false);
+  const [songs, setSongs] = useState<SongRecord[]>([]);
+  const [showSongSearch, setShowSongSearch] = useState(false);
+  const [songQuery, setSongQuery] = useState('');
+  const [songResults, setSongResults] = useState<ItunesSongHit[]>([]);
+  const [songBusy, setSongBusy] = useState<string | null>(null);
 
   // Diet editor state
   const [diet, setDiet] = useState<DietaryProfile>(pet.diet);
@@ -105,6 +117,7 @@ export const PetProfilePage: React.FC<PetProfilePageProps> = ({
   }, [pet]);
 
   useEffect(() => {
+    void loadAllSongs().then(setSongs);
     return () => songPlayer.stop();
   }, []);
 
@@ -114,20 +127,74 @@ export const PetProfilePage: React.FC<PetProfilePageProps> = ({
       setPlayingSong(false);
     } else {
       setPlayingSong(true);
-      songPlayer.play(pet.profileSong, () => setPlayingSong(false));
+      setSongBusy(null);
+      void songPlayer.play(
+        pet.profileSong,
+        () => setPlayingSong(false),
+        (errMsg) => setSongBusy(errMsg)
+      );
     }
   };
 
-  const handleSongPresetChange = async (presetId: ProfileSong['presetId']) => {
-    const titles: Record<ProfileSong['presetId'], string> = {
-      'sunny-walk': 'Sunny Trail Strut',
-      'gentle-purr': 'Velvet Purr Waltz',
-      'playful-chase': 'Playful Chase',
-      'calm-lullaby': 'Meadow Lullaby',
-    };
+  const handleSearchSongs = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!songQuery.trim()) return;
+    setSongBusy('Searching songs...');
+    try {
+      const hits = await searchItunesSongs(songQuery);
+      setSongResults(hits);
+      setSongBusy(hits.length === 0 ? 'No matching songs found.' : null);
+    } catch (err) {
+      setSongBusy(err instanceof Error ? err.message : 'Song search failed.');
+    }
+  };
+
+  const handleSaveSearchedSong = async (hit: ItunesSongHit) => {
+    setSongBusy(`Saving "${hit.trackName}" offline...`);
+    try {
+      const dataUrl = await fetchAudioAsDataUrl(hit.previewUrl);
+      const record: SongRecord = {
+        id: `itunes-${hit.trackId}`,
+        title: hit.trackName,
+        artist: hit.artistName,
+        presetId: pet.profileSong.presetId,
+        audioDataUrl: dataUrl,
+        createdAt: new Date().toISOString(),
+      };
+      await saveSongRecord(record);
+      setSongs((prev) => [record, ...prev.filter((s) => s.id !== record.id)]);
+      await onUpdatePet({
+        ...pet,
+        profileSong: {
+          mode: 'custom',
+          catalogId: record.id,
+          presetId: pet.profileSong.presetId,
+          title: `${hit.trackName} — ${hit.artistName}`,
+          audioDataUrl: dataUrl,
+        },
+      });
+      setShowSongSearch(false);
+      setSongResults([]);
+      setSongQuery('');
+      setSongBusy(null);
+    } catch (err) {
+      setSongBusy(err instanceof Error ? err.message : 'Could not save song.');
+    }
+  };
+
+  const handleSongSelect = async (catalogId: string) => {
+    const entry = songs.find((s) => s.id === catalogId);
+    if (!entry) return;
     await onUpdatePet({
       ...pet,
-      profileSong: { mode: 'preset', presetId, title: titles[presetId] },
+      profileSong: {
+        mode: entry.audioDataUrl || entry.audioUrl ? 'custom' : 'preset',
+        catalogId: entry.id,
+        presetId: entry.presetId,
+        audioUrl: entry.audioUrl,
+        audioDataUrl: entry.audioDataUrl,
+        title: entry.artist === 'PawVault Synth' ? entry.title : `${entry.title} — ${entry.artist}`,
+      },
     });
   };
 
@@ -135,12 +202,24 @@ export const PetProfilePage: React.FC<PetProfilePageProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     const dataUrl = await readFileAsDataUrl(file);
+    const cleanTitle = file.name.replace(/\.[^.]+$/, '');
+    const record: SongRecord = {
+      id: uid('song'),
+      title: cleanTitle,
+      artist: 'Custom Upload',
+      presetId: pet.profileSong.presetId,
+      audioDataUrl: dataUrl,
+      createdAt: new Date().toISOString(),
+    };
+    await saveSongRecord(record);
+    setSongs((prev) => [record, ...prev]);
     await onUpdatePet({
       ...pet,
       profileSong: {
         mode: 'custom',
+        catalogId: record.id,
         presetId: pet.profileSong.presetId,
-        title: file.name.replace(/\.[^.]+$/, ''),
+        title: cleanTitle,
         audioDataUrl: dataUrl,
       },
     });
@@ -304,7 +383,7 @@ export const PetProfilePage: React.FC<PetProfilePageProps> = ({
           <p className="muted">
             {pet.species} • {pet.breed} • {pet.ageYears} yrs • {pet.weightLbs} lbs
           </p>
-          <p className="chip-id">Microchip / ID: {pet.microchipId}</p>
+          {pet.microchipId ? <p className="chip-id">Microchip / ID: {pet.microchipId}</p> : null}
         </div>
 
         <div className="song-widget">
@@ -318,20 +397,65 @@ export const PetProfilePage: React.FC<PetProfilePageProps> = ({
           </div>
           <div className="song-controls">
             <select
-              aria-label="Profile song preset"
-              value={pet.profileSong.presetId}
-              onChange={(e) => handleSongPresetChange(e.target.value as ProfileSong['presetId'])}
+              aria-label="Song library"
+              value={pet.profileSong.catalogId ?? pet.profileSong.presetId}
+              onChange={(e) => handleSongSelect(e.target.value)}
             >
-              <option value="sunny-walk">Sunny Trail Strut</option>
-              <option value="gentle-purr">Velvet Purr Waltz</option>
-              <option value="playful-chase">Playful Chase</option>
-              <option value="calm-lullaby">Meadow Lullaby</option>
+              {songs.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.artist === 'PawVault Synth' || s.artist === 'Custom Upload'
+                    ? s.title
+                    : `${s.title} — ${s.artist}`}
+                </option>
+              ))}
             </select>
+            <button
+              type="button"
+              className="btn btn-sm btn-secondary"
+              onClick={() => setShowSongSearch((v) => !v)}
+            >
+              <Search size={13} /> Find Song
+            </button>
             <label className="btn btn-sm btn-secondary file-label">
-              Upload Song
+              Upload File
               <input type="file" accept="audio/*" onChange={handleSongUpload} hidden />
             </label>
           </div>
+          {songBusy && <div className="muted small">{songBusy}</div>}
+          {showSongSearch && (
+            <div className="song-search-panel">
+              <form className="row-inputs" onSubmit={handleSearchSongs}>
+                <input
+                  placeholder="Type song & artist..."
+                  value={songQuery}
+                  onChange={(e) => setSongQuery(e.target.value)}
+                />
+                <button type="submit" className="btn btn-sm btn-primary">
+                  Search
+                </button>
+              </form>
+              {songResults.length > 0 && (
+                <ul className="song-hit-list">
+                  {songResults.map((hit) => (
+                    <li key={hit.trackId} className="song-hit-row">
+                      {hit.artworkUrl60 && <img src={hit.artworkUrl60} alt="" className="song-art" />}
+                      <div className="song-hit-meta">
+                        <strong>{hit.trackName}</strong>
+                        <span className="muted small">{hit.artistName}</span>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        onClick={() => handleSaveSearchedSong(hit)}
+                      >
+                        Use
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

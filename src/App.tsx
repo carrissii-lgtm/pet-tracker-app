@@ -186,6 +186,9 @@ export const App: React.FC = () => {
                         <Bell size={12} /> {nextCare.title} ({nextCare.dueDate})
                       </div>
                     )}
+                    {pet.id === 'pet-8' && pet.diet.notes && (
+                      <div className="pet-card-note">{pet.diet.notes}</div>
+                    )}
                   </button>
                 );
               })}

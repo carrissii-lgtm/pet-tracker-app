@@ -161,6 +161,17 @@ body {
   white-space: nowrap;
 }
 
+.pet-card-note {
+  font-size: 0.76rem;
+  color: var(--muted);
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 8px;
+  padding: 6px 8px;
+  text-align: left;
+  line-height: 1.35;
+}
+
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -250,8 +261,19 @@ body {
 }
 .song-row { display: flex; align-items: center; gap: 8px; }
 .song-title { font-weight: 600; font-size: 0.9rem; flex: 1; }
-.song-controls { display: flex; gap: 8px; align-items: center; }
-.song-controls select { flex: 1; }
+.song-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.song-controls select { flex: 1 1 160px; }
+.song-search-panel {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.song-hit-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 210px; overflow-y: auto; }
+.song-hit-row { display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; }
+.song-art { width: 32px; height: 32px; border-radius: 6px; object-fit: cover; }
+.song-hit-meta { flex: 1; display: flex; flex-direction: column; line-height: 1.2; font-size: 0.82rem; }
 
 .subtab-bar {
   display: flex;
