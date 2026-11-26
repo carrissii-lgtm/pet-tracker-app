@@ -58,7 +58,7 @@ export async function loadAllPets(): Promise<PetProfile[]> {
   }
 }
 
-const SEED_CHECK_KEY = 'pawvault_seed_checked_v4';
+const SEED_CHECK_KEY = 'pawvault_seed_checked_v7';
 
 function needsLegacySeedCheck(): boolean {
   try {
@@ -91,9 +91,11 @@ function hasPlaceholderRoster(pets: PetProfile[]): boolean {
           !p.vetClinic ||
           p.avatarUrl.startsWith('data:image/svg+xml') ||
           p.microchipId === '985-1120-4481-001')) ||
+      (p.id === 'pet-2' && p.avatarUrl.startsWith('data:image/svg+xml')) ||
       (p.id === 'pet-3' && p.avatarUrl.startsWith('data:image/svg+xml')) ||
+      (p.id === 'pet-4' && p.avatarUrl.startsWith('data:image/svg+xml')) ||
       (p.id === 'pet-6' && p.name === 'Todd') ||
-      (p.id === 'pet-7' && p.name === 'Wombat') ||
+      (p.id === 'pet-7' && (p.name === 'Wombat' || p.avatarUrl.startsWith('data:image/svg+xml'))) ||
       (p.id === 'pet-8' && p.profileSong?.title === "Rowena's Spellbook")
   );
 }
