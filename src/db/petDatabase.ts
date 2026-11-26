@@ -34,41 +34,84 @@ export async function loadAllPets(): Promise<PetProfile[]> {
       req.onsuccess = () => resolve(req.result as PetProfile[]);
       req.onerror = () => reject(req.error);
     });
-    if (
-      pets.length === 0 ||
-      pets.some(
-        (p) =>
-          (p.id === 'pet-1' &&
-            (p.name === 'Barnaby' || p.name === 'Harley' || p.microchipId === '985-1120-4481-001')) ||
-          (p.id === 'pet-4' &&
-            (p.breed === 'Domestic Shorthair' ||
-              p.diet?.foodBrand === 'Adult Indoor Cat Wet & Dry')) ||
-          (p.id === 'pet-6' && p.name === 'Todd') ||
-          (p.id === 'pet-7' &&
-            (p.name === 'Wombat' || p.diet?.foodBrand === 'High-Calorie Kitten Wet & Kibble')) ||
-          (p.id === 'pet-1' && p.diet?.schedule === '07:00 AM & 06:00 PM') ||
-          (p.id === 'pet-8' &&
-            (!p.diet?.notes?.includes('Supernatural') ||
-              p.profileSong?.title === "Rowena's Spellbook" ||
-              !p.profileSong?.catalogId ||
-              p.profileSong?.audioUrl !== '/songs/carry-on-wayward-son.m4a' ||
-              p.diet?.allergies === 'Fireflies / spinach / avocado (avoid)'))
-      )
-    ) {
+    if (pets.length === 0 || (needsLegacySeedCheck() && hasPlaceholderRoster(pets))) {
       await saveAllPets(SEED_PETS);
+      markSeedChecked();
       return SEED_PETS;
     }
+    markSeedChecked();
     return pets.sort((a, b) => a.id.localeCompare(b.id));
   } catch {
     // Fallback for restricted environments without IndexedDB
     const raw = localStorage.getItem(DB_NAME);
-    if (raw) return JSON.parse(raw) as PetProfile[];
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as unknown;
+        const valid = Array.isArray(parsed) ? parsed.filter(isValidPet) : [];
+        if (valid.length > 0) return valid;
+      } catch {
+        // Corrupt fallback data: fall through to the seed roster
+      }
+    }
     localStorage.setItem(DB_NAME, JSON.stringify(SEED_PETS));
     return SEED_PETS;
   }
 }
 
-export async function savePet(pet: PetProfile): Promise<void> {
+const SEED_CHECK_KEY = 'pawvault_seed_checked_v2';
+
+function needsLegacySeedCheck(): boolean {
+  try {
+    return localStorage.getItem(SEED_CHECK_KEY) !== '1';
+  } catch {
+    return false;
+  }
+}
+
+function markSeedChecked(): void {
+  try {
+    localStorage.setItem(SEED_CHECK_KEY, '1');
+  } catch {
+    // Storage unavailable: the check simply runs again next time
+  }
+}
+
+/**
+ * One-time upgrade from the original placeholder roster to the real pets.
+ * Only matches names and values that existed in the old placeholder data,
+ * never values a user could reach by editing, so real records are never reset.
+ */
+function hasPlaceholderRoster(pets: PetProfile[]): boolean {
+  return pets.some(
+    (p) =>
+      (p.id === 'pet-1' && (p.name === 'Barnaby' || p.name === 'Harley' || p.microchipId === '985-1120-4481-001')) ||
+      (p.id === 'pet-6' && p.name === 'Todd') ||
+      (p.id === 'pet-7' && p.name === 'Wombat') ||
+      (p.id === 'pet-8' && p.profileSong?.title === "Rowena's Spellbook")
+  );
+}
+
+/** Checks that a record from a sync file or another tab has the shape the app needs. */
+export function isValidPet(value: unknown): value is PetProfile {
+  if (!value || typeof value !== 'object') return false;
+  const p = value as Record<string, unknown>;
+  const isStr = (v: unknown) => typeof v === 'string';
+  const isNum = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+  const diet = p.diet as Record<string, unknown> | undefined;
+  const song = p.profileSong as Record<string, unknown> | undefined;
+  return (
+    isStr(p.id) && (p.id as string).length > 0 &&
+    isStr(p.name) && isStr(p.species) && isStr(p.breed) && isStr(p.microchipId) &&
+    isStr(p.avatarUrl) && isStr(p.accentColor) && isStr(p.updatedAt) &&
+    !Number.isNaN(new Date(p.updatedAt as string).getTime()) &&
+    isNum(p.ageYears) && isNum(p.weightLbs) &&
+    ['medicalHistory', 'careSchedule', 'gpsLogs', 'symptoms', 'paperRecords'].every((k) => Array.isArray(p[k])) &&
+    !!diet && ['foodBrand', 'portion', 'schedule', 'allergies', 'supplements', 'notes'].every((k) => isStr(diet[k])) &&
+    !!song && isStr(song.title) && isStr(song.presetId)
+  );
+}
+
+export async function savePet(pet: PetProfile): Promise<PetProfile> {
   const stamped: PetProfile = { ...pet, updatedAt: new Date().toISOString() };
   try {
     const db = await openDb();
@@ -83,6 +126,7 @@ export async function savePet(pet: PetProfile): Promise<void> {
     const next = all.map((p) => (p.id === stamped.id ? stamped : p));
     localStorage.setItem(DB_NAME, JSON.stringify(next));
   }
+  return stamped;
 }
 
 export async function saveAllPets(pets: PetProfile[]): Promise<void> {
@@ -146,12 +190,16 @@ export async function saveSongRecord(song: SongRecord): Promise<void> {
 }
 
 /** Merges incoming records from Bluetooth/Wi-Fi sync using newest updatedAt per pet. */
-export async function mergeSyncedPets(incoming: PetProfile[]): Promise<PetProfile[]> {
+export async function mergeSyncedPets(incoming: unknown[]): Promise<PetProfile[]> {
+  const valid = incoming.filter(isValidPet);
+  if (valid.length === 0) {
+    throw new Error('No valid PawVault pet profiles found in the sync data. Nothing was changed.');
+  }
   const current = await loadAllPets();
   const byId = new Map<string, PetProfile>(current.map((p) => [p.id, p]));
-  for (const remote of incoming) {
+  for (const remote of valid) {
     const local = byId.get(remote.id);
-    if (!local || new Date(remote.updatedAt).getTime() >= new Date(local.updatedAt).getTime()) {
+    if (!local || new Date(remote.updatedAt).getTime() > new Date(local.updatedAt).getTime()) {
       byId.set(remote.id, remote);
     }
   }

@@ -21,7 +21,7 @@ export function broadcastLocalWifiSync(pets: PetProfile[]): void {
   ch.close();
 }
 
-export function subscribeLocalWifiSync(onReceive: (pets: PetProfile[]) => void): () => void {
+export function subscribeLocalWifiSync(onReceive: (pets: unknown[]) => void): () => void {
   if (typeof BroadcastChannel === 'undefined') return () => {};
   const ch = new BroadcastChannel(SYNC_CHANNEL);
   ch.onmessage = (ev) => {
@@ -36,6 +36,14 @@ export function subscribeLocalWifiSync(onReceive: (pets: PetProfile[]) => void):
 /** Sends sync payload to a local Wi-Fi peer endpoint (e.g., companion device on LAN). */
 export async function syncWithWifiPeer(peerUrl: string, pets: PetProfile[]): Promise<PetProfile[]> {
   const cleanUrl = peerUrl.trim().replace(/\/+$/, '');
+  if (!/^https?:\/\//i.test(cleanUrl)) {
+    throw new Error('Enter the peer address starting with http:// or https://.');
+  }
+  if (window.location.protocol === 'https:' && cleanUrl.toLowerCase().startsWith('http://')) {
+    throw new Error(
+      'Browsers block http:// peers from a secure (https) page. Use an https:// peer address, or use Export / Import Sync Bundle instead.'
+    );
+  }
   const payload = buildSyncPayload(pets);
   const res = await fetch(`${cleanUrl}/api/pawvault/sync`, {
     method: 'POST',
@@ -45,8 +53,8 @@ export async function syncWithWifiPeer(peerUrl: string, pets: PetProfile[]): Pro
   if (!res.ok) {
     throw new Error(`Wi-Fi peer responded with HTTP ${res.status}`);
   }
-  const remote = (await res.json()) as SyncPayload;
-  if (!Array.isArray(remote.pets)) {
+  const remote = (await res.json()) as Partial<SyncPayload>;
+  if (remote?.schemaVersion !== 1 || !Array.isArray(remote.pets)) {
     throw new Error('Invalid sync payload returned by Wi-Fi peer.');
   }
   return remote.pets;

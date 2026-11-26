@@ -28,7 +28,6 @@ import {
 } from '../types/pet';
 import { exportPetVetPdf } from '../utils/pdfExport';
 import {
-  fetchAudioAsDataUrl,
   ItunesSongHit,
   searchItunesSongs,
   songPlayer,
@@ -150,15 +149,15 @@ export const PetProfilePage: React.FC<PetProfilePageProps> = ({
   };
 
   const handleSaveSearchedSong = async (hit: ItunesSongHit) => {
-    setSongBusy(`Saving "${hit.trackName}" offline...`);
+    setSongBusy(`Adding "${hit.trackName}"...`);
     try {
-      const dataUrl = await fetchAudioAsDataUrl(hit.previewUrl);
+      // Apple previews are streamed from Apple (needs internet), not downloaded and stored.
       const record: SongRecord = {
         id: `itunes-${hit.trackId}`,
         title: hit.trackName,
         artist: hit.artistName,
         presetId: pet.profileSong.presetId,
-        audioDataUrl: dataUrl,
+        audioUrl: hit.previewUrl,
         createdAt: new Date().toISOString(),
       };
       await saveSongRecord(record);
@@ -170,7 +169,7 @@ export const PetProfilePage: React.FC<PetProfilePageProps> = ({
           catalogId: record.id,
           presetId: pet.profileSong.presetId,
           title: `${hit.trackName} — ${hit.artistName}`,
-          audioDataUrl: dataUrl,
+          audioUrl: hit.previewUrl,
         },
       });
       setShowSongSearch(false);

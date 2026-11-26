@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Bluetooth, Wifi, Download, Upload, X, CheckCircle2, AlertCircle } from 'lucide-react';
 import { PetProfile, SyncPayload } from '../types/pet';
 import { downloadSyncBundle, syncViaBluetooth, syncWithWifiPeer } from '../utils/syncEngine';
+import { isValidPet } from '../db/petDatabase';
 
 interface SyncModalProps {
   pets: PetProfile[];
@@ -19,7 +20,7 @@ export const SyncModal: React.FC<SyncModalProps> = ({ pets, onMergeIncoming, onC
     setStatus(null);
     try {
       const peerName = await syncViaBluetooth(pets);
-      setStatus({ type: 'ok', text: `Synced all 8 profiles via Bluetooth to ${peerName}.` });
+      setStatus({ type: 'ok', text: `Sent ${pets.length} profiles via Bluetooth to ${peerName}.` });
     } catch (err) {
       setStatus({ type: 'err', text: err instanceof Error ? err.message : 'Bluetooth sync failed.' });
     } finally {
@@ -46,12 +47,29 @@ export const SyncModal: React.FC<SyncModalProps> = ({ pets, onMergeIncoming, onC
     if (!file) return;
     try {
       const text = await file.text();
-      const parsed = JSON.parse(text) as SyncPayload;
-      if (!Array.isArray(parsed.pets)) throw new Error('Invalid PawVault sync file.');
-      await onMergeIncoming(parsed.pets);
-      setStatus({ type: 'ok', text: `Imported and merged ${parsed.pets.length} pet profiles.` });
+      let parsed: Partial<SyncPayload>;
+      try {
+        parsed = JSON.parse(text) as Partial<SyncPayload>;
+      } catch {
+        throw new Error('That file is not valid JSON. Nothing was changed.');
+      }
+      if (parsed?.schemaVersion !== 1 || !Array.isArray(parsed.pets)) {
+        throw new Error('This is not a PawVault sync file. Nothing was changed.');
+      }
+      const valid = parsed.pets.filter(isValidPet);
+      if (valid.length === 0) {
+        throw new Error('No valid pet profiles in this file. Nothing was changed.');
+      }
+      await onMergeIncoming(valid);
+      const skipped = parsed.pets.length - valid.length;
+      setStatus({
+        type: 'ok',
+        text: `Imported ${valid.length} pet profiles (newer copies replace older ones)${skipped ? `; skipped ${skipped} damaged entries` : ''}.`,
+      });
     } catch (err) {
       setStatus({ type: 'err', text: err instanceof Error ? err.message : 'Failed to read sync file.' });
+    } finally {
+      e.target.value = '';
     }
   };
 
@@ -65,7 +83,10 @@ export const SyncModal: React.FC<SyncModalProps> = ({ pets, onMergeIncoming, onC
           </button>
         </div>
         <p className="muted">
-          Same-browser tabs sync automatically over <code>BroadcastChannel</code>. Use Bluetooth, a local Wi-Fi peer, or a portable sync bundle to sync across phones and computers.
+          Open tabs in this browser stay in sync automatically. To move records to another phone or computer, use <strong>Export Sync Bundle</strong> and import the file on the other device.
+        </p>
+        <p className="muted small">
+          Bluetooth and Wi-Fi peer sync are experimental: they only work with a receiving device or server that speaks the PawVault sync protocol, which is not included yet.
         </p>
 
         <div className="sync-grid">
@@ -74,7 +95,7 @@ export const SyncModal: React.FC<SyncModalProps> = ({ pets, onMergeIncoming, onC
               <Bluetooth size={18} /> <strong>Bluetooth Sync (Web BLE)</strong>
             </div>
             <p className="muted small">
-              Pair with a nearby GATT-enabled device to push encrypted-at-rest local records.
+              Sends your records, unencrypted, to a nearby Bluetooth LE device running a PawVault receiver.
             </p>
             <button className="btn btn-primary" onClick={handleBluetoothSync} disabled={busy}>
               <Bluetooth size={15} /> Connect & Push via Bluetooth

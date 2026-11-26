@@ -26,7 +26,9 @@ export const App: React.FC = () => {
   useEffect(() => {
     void loadAllPets().then(setPets);
     const unsub = subscribeLocalWifiSync((incoming) => {
-      void mergeSyncedPets(incoming).then(setPets);
+      mergeSyncedPets(incoming).then(setPets).catch(() => {
+        // Ignore malformed messages from other tabs
+      });
     });
     const onOnline = () => setIsOnline(true);
     const onOffline = () => setIsOnline(false);
@@ -59,8 +61,8 @@ export const App: React.FC = () => {
   }, [pets]);
 
   const handleUpdatePet = async (updated: PetProfile) => {
-    await savePet(updated);
-    const next = pets.map((p) => (p.id === updated.id ? updated : p));
+    const saved = await savePet(updated);
+    const next = pets.map((p) => (p.id === saved.id ? saved : p));
     setPets(next);
     broadcastLocalWifiSync(next);
   };
@@ -168,7 +170,9 @@ export const App: React.FC = () => {
 
             <section className="pet-grid" aria-label="Pet dashboard grid">
               {pets.map((pet) => {
-                const nextCare = pet.careSchedule[0];
+                const nextCare = pet.careSchedule
+                  .filter((c) => !c.completed)
+                  .sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0];
                 return (
                   <button
                     key={pet.id}
