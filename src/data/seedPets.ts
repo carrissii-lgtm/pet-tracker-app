@@ -25,7 +25,7 @@ export const SEED_PETS: PetProfile[] = [
     grooming: 'Weekly baths, monthly nail trims',
     vetClinic: 'Pet Care Express',
     microchipId: '',
-    avatarUrl: makePetAvatar('🐶', '#e0f2fe', '#0284c7'),
+    avatarUrl: '/images/banjo.jpg',
     accentColor: '#0284c7',
     medicalHistory: [
       {
@@ -155,7 +155,7 @@ export const SEED_PETS: PetProfile[] = [
     grooming: 'Weekly baths, monthly nail trims',
     vetClinic: 'Pet Care Express',
     microchipId: '',
-    avatarUrl: makePetAvatar('🐕‍🦺', '#ede9fe', '#7c3aed'),
+    avatarUrl: '/images/moose.jpg',
     accentColor: '#7c3aed',
     medicalHistory: [
       {
