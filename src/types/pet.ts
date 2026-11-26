@@ -78,10 +78,15 @@ export interface SongRecord {
 export interface PetProfile {
   id: string;
   name: string;
+  nickname?: string;
   species: string;
   breed: string;
+  coatColor?: string;
   ageYears: number;
   weightLbs: number;
+  housing?: string;
+  grooming?: string;
+  vetClinic?: string;
   microchipId: string;
   avatarUrl: string;
   accentColor: string;

@@ -58,7 +58,7 @@ export async function loadAllPets(): Promise<PetProfile[]> {
   }
 }
 
-const SEED_CHECK_KEY = 'pawvault_seed_checked_v2';
+const SEED_CHECK_KEY = 'pawvault_seed_checked_v3';
 
 function needsLegacySeedCheck(): boolean {
   try {
@@ -84,7 +84,12 @@ function markSeedChecked(): void {
 function hasPlaceholderRoster(pets: PetProfile[]): boolean {
   return pets.some(
     (p) =>
-      (p.id === 'pet-1' && (p.name === 'Barnaby' || p.name === 'Harley' || p.microchipId === '985-1120-4481-001')) ||
+      (p.id === 'pet-1' &&
+        (p.name === 'Barnaby' ||
+          p.name === 'Harley' ||
+          p.breed === 'Large Vocal Dog' ||
+          !p.vetClinic ||
+          p.microchipId === '985-1120-4481-001')) ||
       (p.id === 'pet-6' && p.name === 'Todd') ||
       (p.id === 'pet-7' && p.name === 'Wombat') ||
       (p.id === 'pet-8' && p.profileSong?.title === "Rowena's Spellbook")
@@ -217,7 +222,18 @@ export function searchAllPetData(pets: PetProfile[], query: string): SearchHit[]
   for (const pet of pets) {
     const base = { petId: pet.id, petName: pet.name, petAvatar: pet.avatarUrl };
 
-    if ([pet.name, pet.species, pet.breed, pet.microchipId].some((v) => v.toLowerCase().includes(q))) {
+    if (
+      [
+        pet.name,
+        pet.nickname ?? '',
+        pet.species,
+        pet.breed,
+        pet.coatColor ?? '',
+        pet.housing ?? '',
+        pet.vetClinic ?? '',
+        pet.microchipId,
+      ].some((v) => v.toLowerCase().includes(q))
+    ) {
       hits.push({
         ...base,
         section: 'Profile',

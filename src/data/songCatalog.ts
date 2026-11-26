@@ -18,6 +18,36 @@ export const SONG_CATALOG: SongCatalogEntry[] = [
     audioUrl: '/songs/carry-on-wayward-son.m4a',
   },
   {
+    id: 'black-cat',
+    title: 'Black Cat',
+    artist: 'Janet Jackson',
+    presetId: 'playful-chase',
+  },
+  {
+    id: 'bad-to-the-bone',
+    title: 'Bad to the Bone',
+    artist: 'George Thorogood',
+    presetId: 'sunny-walk',
+  },
+  {
+    id: 'fireball',
+    title: 'Fireball',
+    artist: 'Pitbull',
+    presetId: 'playful-chase',
+  },
+  {
+    id: 'dueling-banjos',
+    title: 'Dueling Banjos',
+    artist: 'Eric Weissberg',
+    presetId: 'playful-chase',
+  },
+  {
+    id: 'born-to-be-wild',
+    title: 'Born to Be Wild',
+    artist: 'Steppenwolf',
+    presetId: 'sunny-walk',
+  },
+  {
     id: 'sunny-walk',
     title: 'Sunny Trail Strut',
     artist: 'PawVault Synth',

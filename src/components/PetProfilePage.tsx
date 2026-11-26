@@ -378,10 +378,25 @@ export const PetProfilePage: React.FC<PetProfilePageProps> = ({
         </div>
 
         <div className="hero-meta">
-          <h1>{pet.name}</h1>
+          <h1>
+            {pet.name}
+            {pet.nickname ? <span className="muted" style={{ fontSize: '0.6em', fontWeight: 500 }}> ({pet.nickname})</span> : null}
+          </h1>
           <p className="muted">
-            {pet.species} • {pet.breed} • {pet.ageYears} yrs • {pet.weightLbs} lbs
+            {pet.species} • {pet.breed}
+            {pet.coatColor ? ` • ${pet.coatColor}` : ''} • {pet.ageYears} yrs • {pet.weightLbs} lbs
           </p>
+          {(pet.vetClinic || pet.housing || pet.grooming) ? (
+            <p className="muted" style={{ fontSize: '0.85rem', marginTop: '0.2rem' }}>
+              {[
+                pet.vetClinic ? `Vet: ${pet.vetClinic}` : null,
+                pet.housing ? `Housing: ${pet.housing}` : null,
+                pet.grooming ? `Grooming: ${pet.grooming}` : null,
+              ]
+                .filter(Boolean)
+                .join(' • ')}
+            </p>
+          ) : null}
           {pet.microchipId ? <p className="chip-id">Microchip / ID: {pet.microchipId}</p> : null}
         </div>
 
